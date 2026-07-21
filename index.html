@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>Ledger — Budget Allocator</title>
+<link rel="icon" href="data:,">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Inter', sans-serif; background: #F4F6F1; -webkit-tap-highlight-color: transparent; }
+  .ledger-font { font-family: 'Fraunces', serif; }
+  .mono-font { font-family: 'JetBrains Mono', monospace; }
+
+  input, select, button { font-family: inherit; }
+  input:focus, select:focus, button:focus { outline: none; }
+
+  .header {
+    background: #17241C;
+    padding: 32px 20px 24px;
+  }
+  .header-top {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 24px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 8px; }
+  .brand-title { font-size: 24px; color: #F4F6F1; }
+  .brand-sub { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #8C9B8E; }
+  select#currency {
+    font-size: 12px; color: #F4F6F1; background: transparent; border: 1px solid #3A4D3C;
+    border-radius: 6px; padding: 4px 8px;
+  }
+  select#currency option { color: #17241C; }
+
+  .salary-label { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: #8C9B8E; margin-bottom: 8px; }
+  .salary-row { display: flex; align-items: baseline; gap: 4px; }
+  .salary-symbol { font-size: 30px; color: #B5793A; }
+  #salaryInput {
+    font-size: 36px; background: transparent; border: none; border-bottom: 1px solid #3A4D3C;
+    color: #F4F6F1; width: 100%; padding-bottom: 4px;
+  }
+
+  .progress-wrap { margin-top: 20px; }
+  .progress-track { height: 8px; width: 100%; border-radius: 999px; overflow: hidden; background: #26362A; }
+  .progress-fill { height: 100%; border-radius: 999px; background: #B5793A; transition: width 0.3s; }
+  .progress-meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: #8C9B8E; }
+
+  .over-banner {
+    margin: 16px 20px 0; display: flex; align-items: center; gap: 8px; font-size: 12px;
+    background: #F6E7E3; color: #A6412F; padding: 8px 12px; border-radius: 8px; display: none;
+  }
+
+  .body { padding: 20px 20px 80px; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .section-label { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: #5C6B5E; }
+  .save-state { font-size: 11px; color: #5C6B5E; opacity: 0; transition: opacity 0.3s; }
+
+  .categories { display: flex; flex-direction: column; gap: 8px; }
+  .category-card { background: #fff; border: 1px solid #E1E5DA; border-radius: 10px; padding: 12px; }
+  .cat-top { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .cat-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; background: transparent; border: none; color: #17241C; }
+  .del-btn { background: none; border: none; color: #B0B8AA; cursor: pointer; padding: 4px; font-size: 15px; line-height: 1; }
+  .del-btn:hover { color: #A6412F; }
+
+  .cat-bottom { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-left: 18px; }
+  .mode-toggle { display: flex; border: 1px solid #E1E5DA; border-radius: 6px; overflow: hidden; flex-shrink: 0; }
+  .mode-toggle button { border: none; background: transparent; color: #5C6B5E; font-size: 12px; padding: 5px 10px; cursor: pointer; }
+  .mode-toggle button.active { background: #17241C; color: #F4F6F1; }
+
+  .cat-value {
+    width: 64px; font-size: 14px; background: transparent; border: none; border-bottom: 1px solid #E1E5DA;
+    color: #17241C; text-align: right; padding: 2px 4px;
+  }
+  .cat-amount { flex: 1; text-align: right; font-size: 14px; font-weight: 500; color: #2F5233; }
+
+  .add-btn {
+    margin-top: 12px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 10px; border-radius: 10px; border: 1px dashed #B0B8AA; background: transparent; color: #5C6B5E;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+  }
+
+  .summary { margin-top: 24px; padding-top: 16px; border-top: 1px solid #E1E5DA; }
+  .summary-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+  .summary-row span:first-child { color: #5C6B5E; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <div class="brand">
+      <span class="ledger-font brand-title">Ledger</span>
+      <span class="brand-sub">allocation</span>
+    </div>
+    <select id="currency">
+      <option value="PHP">PHP</option>
+      <option value="USD">USD</option>
+      <option value="EUR">EUR</option>
+      <option value="GBP">GBP</option>
+      <option value="SGD">SGD</option>
+      <option value="INR">INR</option>
+    </select>
+  </div>
+
+  <div class="salary-label">Salary this period</div>
+  <div class="salary-row">
+    <span class="ledger-font salary-symbol" id="salarySymbol">₱</span>
+    <input class="ledger-font" id="salaryInput" inputmode="decimal" value="50000" />
+  </div>
+
+  <div class="progress-wrap">
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-meta">
+      <span id="pctAllocated" class="mono-font">0% allocated</span>
+      <span id="remainingText" class="mono-font">left</span>
+    </div>
+  </div>
+</div>
+
+<div class="over-banner" id="overBanner">⚠ <span id="overText"></span></div>
+
+<div class="body">
+  <div class="section-head">
+    <span class="section-label">Categories</span>
+    <span class="save-state mono-font" id="saveState">saved ✓</span>
+  </div>
+
+  <div class="categories" id="categories"></div>
+
+  <button class="add-btn" id="addBtn">+ Add category</button>
+
+  <div class="summary">
+    <div class="summary-row"><span>Total allocated</span><span class="mono-font" id="totalAllocated">0</span></div>
+    <div class="summary-row"><span id="unallocatedLabel">Unallocated</span><span class="mono-font" id="remainingAmount">0</span></div>
+  </div>
+</div>
+
+<script>
+const CURRENCIES = { PHP: '₱', USD: '$', EUR: '€', GBP: '£', SGD: 'S$', INR: '₹' };
+const PALETTE = ['#2F5233','#5C7A5A','#B5793A','#7A8B99','#8C6E4A','#A6412F','#4A6B7A'];
+const STORAGE_KEY = 'ledger-budget-state';
+
+let state = {
+  salary: 50000,
+  currency: 'PHP',
+  categories: [
+    { id: 'c1', name: 'Rent / Housing', mode: 'pct', value: 30, color: '#2F5233' },
+    { id: 'c2', name: 'Groceries', mode: 'pct', value: 12, color: '#5C7A5A' },
+    { id: 'c3', name: 'Savings', mode: 'pct', value: 20, color: '#B5793A' },
+    { id: 'c4', name: 'Transport', mode: 'amount', value: 3000, color: '#7A8B99' },
+    { id: 'c5', name: 'Fun Money', mode: 'pct', value: 10, color: '#8C6E4A' },
+  ]
+};
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) state = JSON.parse(raw);
+  } catch (e) {}
+}
+
+let saveTimer;
+function saveState() {
+  const el = document.getElementById('saveState');
+  el.textContent = 'saving…';
+  el.style.opacity = 1;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    el.textContent = 'saved ✓';
+    setTimeout(() => { el.style.opacity = 0; }, 1200);
+  }, 400);
+}
+
+function uid() { return Math.random().toString(36).slice(2, 10); }
+function fmt(n) { if (isNaN(n)) return '0'; return n.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+
+function render() {
+  const symbol = CURRENCIES[state.currency];
+  document.getElementById('currency').value = state.currency;
+  document.getElementById('salarySymbol').textContent = symbol;
+  document.getElementById('salaryInput').value = state.salary;
+
+  const salary = Number(state.salary) || 0;
+  const computed = state.categories.map(c => {
+    const amount = c.mode === 'pct' ? (salary * (Number(c.value) || 0)) / 100 : (Number(c.value) || 0);
+    return { ...c, amount };
+  });
+  const totalAllocated = computed.reduce((s, c) => s + c.amount, 0);
+  const remaining = salary - totalAllocated;
+  const pct = salary > 0 ? (totalAllocated / salary) * 100 : 0;
+  const isOver = totalAllocated > salary + 0.01;
+
+  document.getElementById('progressFill').style.width = Math.min(pct, 100) + '%';
+  document.getElementById('progressFill').style.background = isOver ? '#C15A44' : '#B5793A';
+  document.getElementById('pctAllocated').textContent = fmt(pct) + '% allocated';
+  const remainingText = document.getElementById('remainingText');
+  remainingText.textContent = (isOver ? '− ' : '') + symbol + fmt(Math.abs(remaining)) + (isOver ? ' over' : ' left');
+  remainingText.style.color = isOver ? '#D9776A' : '#8C9B8E';
+
+  const overBanner = document.getElementById('overBanner');
+  if (isOver) {
+    overBanner.style.display = 'flex';
+    document.getElementById('overText').textContent = `Allocations exceed your salary by ${symbol}${fmt(totalAllocated - salary)}.`;
+  } else {
+    overBanner.style.display = 'none';
+  }
+
+  const container = document.getElementById('categories');
+  container.innerHTML = '';
+  computed.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'category-card';
+    card.innerHTML = `
+      <div class="cat-top">
+        <div class="dot" style="background:${c.color}"></div>
+        <input class="cat-name" value="${c.name.replace(/"/g,'&quot;')}" data-id="${c.id}" data-field="name" />
+        <button class="del-btn" data-id="${c.id}" data-action="delete">✕</button>
+      </div>
+      <div class="cat-bottom">
+        <div class="mode-toggle">
+          <button data-id="${c.id}" data-mode="pct" class="${c.mode==='pct' ? 'active' : ''}">%</button>
+          <button data-id="${c.id}" data-mode="amount" class="${c.mode==='amount' ? 'active' : ''}">${symbol}</button>
+        </div>
+        <input class="cat-value mono-font" value="${c.value}" data-id="${c.id}" data-field="value" inputmode="decimal" />
+        <div class="cat-amount mono-font">${symbol}${fmt(c.amount)}</div>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+
+  document.getElementById('totalAllocated').textContent = symbol + fmt(totalAllocated);
+  document.getElementById('unallocatedLabel').textContent = isOver ? 'Over budget' : 'Unallocated';
+  const remAmt = document.getElementById('remainingAmount');
+  remAmt.textContent = symbol + fmt(Math.abs(remaining));
+  remAmt.style.color = isOver ? '#A6412F' : '#2F5233';
+
+  attachCategoryEvents();
+}
+
+function attachCategoryEvents() {
+  document.querySelectorAll('[data-field="name"]').forEach(el => {
+    el.addEventListener('change', e => {
+      const cat = state.categories.find(c => c.id === e.target.dataset.id);
+      cat.name = e.target.value;
+      saveState();
+    });
+  });
+  document.querySelectorAll('[data-field="value"]').forEach(el => {
+    el.addEventListener('focus', e => e.target.select());
+    el.addEventListener('input', e => {
+      const v = e.target.value;
+      if (v === '' || /^\d*\.?\d*$/.test(v)) {
+        const cat = state.categories.find(c => c.id === e.target.dataset.id);
+        cat.value = v === '' ? 0 : v;
+        render();
+        saveState();
+        // restore focus after re-render
+        const newEl = document.querySelector(`[data-field="value"][data-id="${cat.id}"]`);
+        if (newEl) { newEl.focus(); newEl.setSelectionRange(newEl.value.length, newEl.value.length); }
+      }
+    });
+  });
+  document.querySelectorAll('[data-action="delete"]').forEach(el => {
+    el.addEventListener('click', e => {
+      state.categories = state.categories.filter(c => c.id !== e.target.dataset.id);
+      render();
+      saveState();
+    });
+  });
+  document.querySelectorAll('.mode-toggle button').forEach(el => {
+    el.addEventListener('click', e => {
+      const cat = state.categories.find(c => c.id === e.target.dataset.id);
+      cat.mode = e.target.dataset.mode;
+      render();
+      saveState();
+    });
+  });
+}
+
+document.getElementById('salaryInput').addEventListener('focus', e => e.target.select());
+document.getElementById('salaryInput').addEventListener('change', e => {
+  const n = parseFloat(e.target.value.replace(/,/g, ''));
+  state.salary = isNaN(n) ? 0 : n;
+  render();
+  saveState();
+});
+
+document.getElementById('currency').addEventListener('change', e => {
+  state.currency = e.target.value;
+  render();
+  saveState();
+});
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  const color = PALETTE[state.categories.length % PALETTE.length];
+  state.categories.push({ id: uid(), name: 'New category', mode: 'pct', value: 0, color });
+  render();
+  saveState();
+});
+
+loadState();
+render();
+</script>
+</body>
+</html>
